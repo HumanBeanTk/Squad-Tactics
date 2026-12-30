@@ -21,7 +21,25 @@ With the mutator (0.1 or later), men in a flanking group also:
 - hold their fire on the move beyond 40 m, as long as nobody shoots at them,
 - go behind the map's own cover when there is some within 6 m of where the mutator sends them.
 
-## Use
+## Where the DLL goes
+
+`Assembly-CSharp.dll` goes in the game's folder, not in the mod:
+
+`C:\Program Files (x86)\Steam\steamapps\common\Ravenfield\ravenfield_Data\Managed`
+
+Can't find it? In Steam, right click Ravenfield > Manage > Browse local files, then open `ravenfield_Data` and `Managed`.
+
+By hand:
+
+1. Close the game.
+2. Copy the `Assembly-CSharp.dll` that's already there to a safe place. That's your backup.
+3. Put the new one there. Keep the name exactly the same.
+
+To undo it, put your backup back, or use "Verify integrity of game files" in Steam.
+
+The finished file isn't in this repository, because most of it is the game's own code. You make it from your own copy of the game, like this.
+
+## Make it and install it
 
 Close the game first. In PowerShell, in this folder:
 

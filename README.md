@@ -44,6 +44,10 @@ Click the wrench next to Squad Tactics on the mutators page. Only your own squad
 
 You don't need any other mods. Mutators that give orders to AI squads or change how soldiers die can clash with this one. If you use another revive mod, turn off "go down instead of dying" in one of them.
 
+## Optional: the advanced AI
+
+The mod works fine without this. It's a changed `Assembly-CSharp.dll` that makes the game's own soldiers smarter, on both teams. It goes in `Ravenfield\ravenfield_Data\Managed`, in place of the game's own file. [How to make it and where to put it](advanced-ai/README.md).
+
 ## Bugs
 
 Turn on DEBUG in the settings, play until it happens again, quit, and [open an issue](../../issues) with `Player.log` from `%USERPROFILE%\AppData\LocalLow\SteelRaven7\RavenfieldSteam`. Your Windows user name can be in that file, so check it before you post it.

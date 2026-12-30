@@ -4,19 +4,11 @@
 *.rfc
 *.zip
 
-# Made by the advanced AI's build
-advanced-ai/ready/
-advanced-ai/original/
-advanced-ai/work/
-advanced-ai/tools/
-
-# Unity
-Library/
-Temp/
-Logs/
-obj/
-UserSettings/
-Backups/
+# Made by build.ps1
+/ready/
+/original/
+/work/
+/tools/
 
 .DS_Store
 Thumbs.db

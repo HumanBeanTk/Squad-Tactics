@@ -1,68 +1,75 @@
-<p align="center"><img src="docs/icon.png" width="420" alt="Five men splitting into two groups to go round an enemy"></p>
+# Squad Tactics: Advanced AI
 
-# Squad Tactics
+This is the optional AI upgrade for my Ravenfield mod, [Squad Tactics](https://steamcommunity.com/sharedfiles/filedetails/?id=3865706792). The mod itself is on the Workshop, this is only the extra part. You don't need it, the mod works fine without it.
 
-A mutator for [Ravenfield](https://store.steampowered.com/app/636480/Ravenfield/). The squad mechanic in the game is really bare bones, so I made this as a personal mod. Now it's here for anyone who wants it. This is an early version (0.1), so expect bugs and rough edges.
+It changes the game's `Assembly-CSharp.dll` so the soldiers are less dumb. No BepInEx needed. It's version 0.1, so expect some jank.
 
-Your squad fights as a squad. You tell them where to go, and they sort out the cover, the smoke and the flank. Infantry only.
+**Made with AI the entire time.** Claude wrote the code, I came up with the ideas and tested it.
 
-**[Get it on the Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3865706792)**
+## What it does
 
-## AI disclosure
+Both teams get this, enemies too:
 
-This mod was made with AI the entire time. Claude (by Anthropic) wrote the code and helped write these pages. The ideas and the playtesting are mine.
+- they actually use cover, not just in towns
+- they keep their heads down when you shoot at them
+- they don't crouch and stare at a wall any more
+- they go around deep water if they can
+- they don't get run over by their own team's vehicles
 
-## What they do
+With Squad Tactics on, your flankers also use the map's own cover and don't stop to shoot at everything on the way.
 
-- Move in formation with you.
-- Take cover when a fight starts, then flank, pincer or push in behind smoke.
-- Go wider in the open and stay close in tight places, moving from cover to cover.
-- Pin enemies with their fire. Yours does it too.
-- Fall back in turns when they're losing.
-- Go down instead of dying, so you can revive each other. If someone goes down in water, he's gone.
-- Walk around water instead of swimming, if there's a way.
-- Hold fire in Spec Ops until you're spotted.
+## Why isn't the DLL just in here?
 
-If you give a new order on the map, they drop what they're doing and go. They won't drive or board vehicles for you, but they do go after enemy armour.
+Most of that file is the game's own code, so I can't share it. The scripts here make it from your own copy of the game instead.
 
-## Controls
+## What you need
 
-| Key | What it does |
-|---|---|
-| **H** | Order wheel: map, formations, teams, regroup and attacks |
-| **Right click on the map** | Send them to a flag or a spot. Hold to close the map |
-| **1, 2, 3 on the map** | Alpha, Bravo or everyone, once you've split the squad |
-| **Hold C** | Revive someone, and walk to drag him. If you're down, give up |
+- Ravenfield on Steam
+- Unity 2020.3.48f1 (the version Ravenfield modding uses)
+- `Mono.Cecil.dll` and `Mono.Cecil.Rocks.dll`. They come with BepInEx 5, in `BepInEx\core`. You only need those two files, you don't have to install BepInEx.
 
-You can change H and C.
+## How to install
 
-## Settings
+1. Close the game.
+2. Click **Code > Download ZIP** up here and unzip it.
+3. Make a folder called `tools` in it and put the two Mono.Cecil files in there.
+4. Open PowerShell in the unzipped folder and run this. It makes the DLL:
 
-Click the wrench next to Squad Tactics on the mutators page. Only your own squad uses the tactics by default. "Everyone, enemies too" makes it harder, and it's heavier on your PC.
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File build.ps1
+   ```
 
-## Other mods
+5. Then run this. It backs up the original and puts the new one in the game:
 
-You don't need any other mods. Mutators that give orders to AI squads or change how soldiers die can clash with this one. If you use another revive mod, turn off "go down instead of dying" in one of them.
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File install.ps1
+   ```
 
-## Optional: the advanced AI
+Game or Unity installed somewhere else? Add the path, like `-Game "D:\SteamLibrary\steamapps\common\Ravenfield"` (both scripts) or `-Unity "D:\Unity 2020.3.48f1"` (only `build.ps1`).
 
-The mod works fine without this. It's a changed `Assembly-CSharp.dll` that makes the game's own soldiers smarter, on both teams. It goes in `Ravenfield\ravenfield_Data\Managed`, in place of the game's own file. [How to make it and where to put it](advanced-ai/README.md).
+### Doing step 5 by hand
 
-## Bugs
+The new file is `ready\Assembly-CSharp.dll`. It goes here:
 
-Turn on DEBUG in the settings, play until it happens again, quit, and [open an issue](../../issues) with `Player.log` from `%USERPROFILE%\AppData\LocalLow\SteelRaven7\RavenfieldSteam`. Your Windows user name can be in that file, so check it before you post it.
+`Steam\steamapps\common\Ravenfield\ravenfield_Data\Managed`
 
-## What's in here
+Copy the one that's already there somewhere safe first, then replace it. Keep the name exactly the same.
 
-| Folder | |
-|---|---|
-| `mutator` | The script (`SquadTactics.txt`, Lua) and what builds the mod in Unity |
-| `advanced-ai` | An [optional patch](advanced-ai/README.md) for the game's own soldiers (C#). The mutator doesn't need it |
+## How to remove it
 
-To build the mutator, install Unity 2020.3.48f1 and the Ravenfield mod tools, and put the contents of `mutator` in `Assets/SquadTactics`. The **SquadTactics** menu in Unity then has **Export and Play**. If your game is somewhere else, change the `Game` path at the top of `Editor/SquadTacticsSetup.cs`.
+```powershell
+powershell -ExecutionPolicy Bypass -File uninstall.ps1
+```
 
-See the [changelog](CHANGELOG.md) for what's new.
+Or in Steam: right click Ravenfield > Properties > Installed Files > Verify integrity of game files.
 
----
+## Good to know
 
-Not made or endorsed by SteelRaven7. None of the game's files are in here.
+- Game updated? Run `build.ps1` and `install.ps1` again.
+- Don't use it together with other mods that replace `Assembly-CSharp.dll`, like PAIO+, HavenM or JERI.
+- To check that it's on, look for `[SquadTacticsAI] advanced AI 0.1.0 is on` in `Player.log`.
+- PAIO+ by Panchuet gave me the idea. None of its code is in here.
+
+Something broken? [Open an issue](../../issues) or leave a comment on the Workshop page.
+
+Not made by SteelRaven7, and none of the game's files are in here.

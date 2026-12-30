@@ -1,0 +1,5 @@
+title: Squad Tactics
+description: A Ravenfield mutator that makes your squad fight like a squad
+theme: jekyll-theme-minimal
+logo: /docs/icon.png
+exclude: [mutator]

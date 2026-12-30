@@ -1,0 +1,22 @@
+# Never add the game's or BepInEx's files
+*.dll
+*.pdb
+*.rfc
+*.zip
+
+# Made by the advanced AI's build
+advanced-ai/ready/
+advanced-ai/original/
+advanced-ai/work/
+advanced-ai/tools/
+
+# Unity
+Library/
+Temp/
+Logs/
+obj/
+UserSettings/
+Backups/
+
+.DS_Store
+Thumbs.db

@@ -1,14 +1,4 @@
-# Never add the game's or BepInEx's files
-*.dll
 *.pdb
-*.rfc
 *.zip
-
-# Made by build.ps1
-/ready/
-/original/
-/work/
-/tools/
-
 .DS_Store
 Thumbs.db

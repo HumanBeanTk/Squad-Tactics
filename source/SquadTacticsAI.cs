@@ -6,6 +6,7 @@
 //
 // The list of things worth changing was inspired by PAIO+ by Panchuet. The code is our own.
 
+using System.Collections;
 using Lua;
 using Pathfinding;
 using UnityEngine;
@@ -14,7 +15,7 @@ namespace SquadTacticsAI
 {
     public static class Hooks
     {
-        public const string Version = "0.1.0";
+        public const string Version = "0.2";
 
         const float LieFrom = 120f;                 // metres; the patcher puts the same in the game
         const float CoverRange = 100f;              // they look for cover from an enemy this close, metres
@@ -90,6 +91,7 @@ namespace SquadTacticsAI
                 new Vector3(Mathf.Sin(way), 0f, Mathf.Cos(way)));
             if (cover == null) return;
             Vector3 spot = cover.transform.position;
+            if (Mathf.Abs(spot.y - place.y) > 2f) return;       // on the bridge, not under it
             if ((spot - place).sqrMagnitude > Snap * Snap || WaterLevel.IsInWater(spot + Vector3.up * 0.8f)) return;
             for (int i = 0; i < Given.Length; i++)
                 if (Mathf.Abs(Time.time - GivenAt[i]) < TakenFor && (Given[i] - spot).sqrMagnitude < Taken * Taken)
@@ -99,6 +101,78 @@ namespace SquadTacticsAI
             next = (next + 1) % Given.Length;
             place = spot;
             if (noted++ < 5) Debug.Log("[SquadTacticsAI] a flanker goes behind the map's own cover");
+        }
+
+        // Everything else it wants to tell us comes with a harmless question, "can he see this place?",
+        // while that same value is this, minus what it's about. It's repeated all the time and wears
+        // off by itself, so nobody is left with an order nobody remembers.
+        const float Message = -9000f;
+        const int Hello = 1, FireAt = 2, LieDown = 3, ShakenBy = 4, FireMode = 5, StopFire = 6;
+        const int Precise = 1, FullAuto = 2;        // 0 is mixed
+        const float Lasts = 1.6f;                   // seconds; the mutator repeats it every half second
+        const int Most = 1024;
+        static readonly Vector3[] aimAt = new Vector3[Most];
+        static readonly float[] aimUntil = new float[Most], lieUntil = new float[Most];
+        static readonly float[] shaken = new float[Most], shakenUntil = new float[Most];
+        static readonly float[] modeUntil = new float[Most], holdUntil = new float[Most];
+        static readonly int[] mode = new int[Most];
+        static readonly float[] lookedAt = new float[Most];
+        static readonly bool[] inSight = new bool[Most];
+
+        // Returns true for a message, so the mutator knows we're here.
+        public static void AfterSeesPlace(AiActorController man, Vector3 place, ref bool result)
+        {
+            if (man == null || man.targetFlightHeight > Message) return;
+            int what = Mathf.RoundToInt(Message - man.targetFlightHeight), index = Index(man);
+            if (what < Hello || what > StopFire || index < 0) return;
+            result = true;
+            float until = Time.time + Lasts;
+            if (what == FireAt)
+            {
+                aimAt[index] = place;
+                aimUntil[index] = until;
+            }
+            else if (what == StopFire) aimUntil[index] = 0f;     // the one he was shooting at is dead
+            else if (what == LieDown) lieUntil[index] = until;
+            else if (what == ShakenBy)
+            {
+                shaken[index] = Mathf.Clamp01(place.x);
+                shakenUntil[index] = until;
+            }
+            else if (what == FireMode)
+            {
+                mode[index] = Mathf.RoundToInt(place.x);
+                modeUntil[index] = until;
+            }
+        }
+
+        static int Index(AiActorController man)
+        {
+            return man.actor != null && man.actor.actorIndex >= 0 && man.actor.actorIndex < Most
+                ? man.actor.actorIndex : -1;
+        }
+
+        // Whether something we were told still counts. The clock starts again with a new match.
+        static bool Now(float[] until, int index)
+        {
+            return index >= 0 && until[index] > Time.time && until[index] <= Time.time + Lasts;
+        }
+
+        static int ModeOf(int index)
+        {
+            return Now(modeUntil, index) ? mode[index] : 0;
+        }
+
+        static float ShakenLevel(AiActorController man)
+        {
+            int index = Index(man);
+            return Now(shakenUntil, index) ? shaken[index] : 0f;
+        }
+
+        static float EyesOf(AiActorController man)
+        {
+            return man.actor.stance == Actor.Stance.Prone ? Lying
+                : man.actor.stance == Actor.Stance.Crouch ? Crouched : Stand;
         }
 
         // ---------- Cover ----------
@@ -117,6 +191,11 @@ namespace SquadTacticsAI
         // Bullets close by: head down for a moment, then back up to answer. Longer when he's hurt.
         public static void AfterHide(AiActorController man, TimedAction takingFire, ref bool result)
         {
+            if (!result && ShakenLevel(man) >= 0.8f)
+            {
+                result = true;
+                return;
+            }
             if (result || !Ours(man) || !man.IsTakingFire() || man.RecentlyFired(0.2f)) return;
             if (takingFire.Remaining() > (man.actor.health < Hurt ? HideHurt : Hide)) result = true;
         }
@@ -126,6 +205,11 @@ namespace SquadTacticsAI
         // Crouching is good, unless all he sees then is the wall in front of him.
         public static void AfterCrouch(AiActorController man, ref bool result)
         {
+            if (Now(lieUntil, Index(man)) && !man.IsMoving())
+            {
+                result = true;                  // in case his weapon can't be used lying down
+                return;
+            }
             if (!result || !Ours(man) || man.InCover()) return;
             if (HasBlade(man)) result = false;
             else if (man.target != null && man.HasSpottedTarget() && !man.IsMoving() && !man.IsTakingFire()
@@ -136,6 +220,11 @@ namespace SquadTacticsAI
         public static void AfterProne(AiActorController man, bool hasPath, bool inTown, float distance,
             ref bool result)
         {
+            if (Now(lieUntil, Index(man)))      // the mutator: nothing to hide behind here
+            {
+                result = !hasPath && man.actor.activeWeapon != null && man.actor.activeWeapon.allowProne;
+                return;
+            }
             if (!Ours(man)) return;
             bool cover = man.InCover() || man.IsMovingToCover();
             if (result)
@@ -153,7 +242,8 @@ namespace SquadTacticsAI
         // Lying down he keeps his eyes to the front, instead of turning on the spot.
         public static void AfterLookAround(AiActorController man, ref bool result)
         {
-            if (result && man.actor != null && man.actor.stance == Actor.Stance.Prone) result = false;
+            if (!result || man.actor == null) return;
+            if (man.actor.stance == Actor.Stance.Prone || Now(aimUntil, Index(man))) result = false;
         }
 
         // ---------- Moving and shooting ----------
@@ -168,22 +258,91 @@ namespace SquadTacticsAI
 
         public static void AfterSprint(AiActorController man, bool fleeing, ref bool result)
         {
+            if (result && ShakenLevel(man) >= 0.3f && !fleeing) result = false;
             if (result && !fleeing && Ours(man) && !HasBlade(man) && !man.IsEnteringVehicle()
                 && man.actor.closestEnemyDistance < Personal) result = false;
         }
 
-        // Nobody shoots while crawling: he stops first.
-        public static void AfterWantsToFire(AiActorController man, ref bool result)
+        // Whether he can see his living target right now. Looks again a few times a second.
+        static bool SeesTarget(AiActorController man, int index)
         {
-            if (!result) return;
+            if (man.target == null || man.target.dead || !man.HasSpottedTarget()) return false;
+            float passed = Time.time - lookedAt[index];
+            if (passed > 0.15f || passed < 0f)
+            {
+                lookedAt[index] = Time.time;
+                inSight[index] = Sees(man, EyesOf(man));
+            }
+            return inSight[index];
+        }
+
+        // The game follows an enemy with the gun even behind a wall. A man covering aims at the place
+        // where the enemy went out of sight instead.
+        public static void AfterAimPlace(AiActorController man, ref Vector3 result)
+        {
+            int index = Index(man);
+            if (Now(aimUntil, index) && !man.actor.IsSeated() && !SeesTarget(man, index)) result = aimAt[index];
+        }
+
+        // The game finishes every burst, also when the enemy is long dead. Nobody shoots at a body.
+        // Laying smoke and repairing work with the same trigger, and those go on.
+        static bool IsOver(AiActorController man)
+        {
+            return man.target != null && man.target.dead && man.actor != null && !man.actor.IsSeated()
+                && !man.IsDeployingSmoke() && !man.IsRepairing();
+        }
+
+        // Nobody shoots while crawling: he stops first.
+        public static void AfterWantsToFire(AiActorController man, ref TimedAction noReload, ref bool result)
+        {
+            int index = Index(man);
+            if (result && IsOver(man)) result = false;
+            if (!result)
+            {
+                if (index < 0 || man.actor.IsSeated() || man.IsSprinting()) return;
+                if (ModeOf(index) == FullAuto && holdUntil[index] > Time.time
+                    && holdUntil[index] < Time.time + 1f && IsGun(man, true) && man.target != null
+                    && !man.target.dead && man.HasSpottedTarget() && Sees(man, EyesOf(man)))
+                    result = true;                  // he keeps the trigger down a bit longer
+                else if (Now(aimUntil, index) && CoversPlace(man, index))
+                {
+                    result = true;
+                    noReload.Start();               // or the game fills his magazine after every round
+                }
+                return;
+            }
             if (GoingRound(man) && man.IsMoving() && !man.IsTakingFire() && IsBeyond(man, Unnoticed))
             {
                 result = false;
                 return;
             }
+            if (index >= 0 && ModeOf(index) == FullAuto) holdUntil[index] = Time.time + 0.7f;
             if (!Ours(man) || !man.Prone() || !man.IsMoving()) return;
             man.Halt(1f);
             result = false;
+        }
+
+        static bool IsGun(AiActorController man, bool auto)
+        {
+            Weapon weapon = man.actor.activeWeapon;
+            return weapon != null && !weapon.IsMeleeWeapon() && !weapon.isBomb && !weapon.reloading
+                && (!auto || weapon.configuration.auto);
+        }
+
+        // Covering fire: burst after burst at the enemy, or at the place where he was last seen.
+        static bool CoversPlace(AiActorController man, int index)
+        {
+            if (man.IsMoving() || !IsGun(man, false)) return false;
+            bool sees = SeesTarget(man, index);
+            Vector3 to = (sees ? man.target.CenterPosition() : aimAt[index]) - man.actor.WeaponMuzzlePosition();
+            if (!sees) man.LookAt(man.actor.Position() + to);
+            if (to.sqrMagnitude < 9f || Vector3.Angle(man.FacingDirection(), to) > 4f) return false;
+            float now = Time.time + index * 0.37f;      // so they don't all shoot at the same moment
+            int how = ModeOf(index);
+            if (!man.actor.activeWeapon.configuration.auto)
+                return now % (how == Precise ? 0.6f : 0.4f) < 0.12f;     // one round at a time
+            if (how == Precise) return now % 1f < 0.28f;                 // a machine gun: short bursts
+            return how == FullAuto ? now % 1.5f < 1.15f : now % 0.95f < 0.5f;
         }
 
         // The first shots go wide for a beginner, and for anyone with bullets round his ears.
@@ -191,6 +350,60 @@ namespace SquadTacticsAI
         {
             if (man.skill == AiActorController.SkillLevel.Beginner) result *= 1.5f;
             if (man.actor != null && !man.actor.IsSeated() && man.IsTakingFire()) result *= 1.25f;
+            result *= 1f + ShakenLevel(man);
+            if (ModeOf(Index(man)) == Precise) result *= 0.75f;
+        }
+
+        // How far a man's aim wanders. Low and still is steadier, lying down a bit less so than
+        // crouching: he sees less. Under heavy fire it's all over the place.
+        public static void AfterSwing(AiActorController man, ref float result)
+        {
+            if (man.actor == null || man.actor.IsSeated()) return;
+            if (!man.IsMoving())
+            {
+                if (man.actor.stance == Actor.Stance.Crouch) result *= 0.7f;
+                else if (man.actor.stance == Actor.Stance.Prone) result *= 0.85f;
+            }
+            int how = ModeOf(Index(man));
+            if (how == Precise) result *= 0.7f;
+            else if (how == FullAuto) result *= 1.2f;
+            result *= 1f + 2f * ShakenLevel(man);
+        }
+
+        // ---------- Places in a formation ----------
+
+        // The game puts them where the formation says, even when that's in the water or next to the
+        // bridge. Then closer to their leader.
+        public static void AfterPlace(Squad squad, ref Vector3 result)
+        {
+            ActorController leader = squad.Leader();
+            if (leader == null || leader.actor == null || leader.actor.IsSeated() || leader.actor.IsSwimming()) return;
+            Vector3 from = leader.actor.Position();
+            Vector3 wanted = result;
+            for (float share = 1f; share > 0.2f; share -= 0.25f)
+            {
+                Vector3 place = Vector3.Lerp(from, wanted, share);
+                if (!CanStandAt(from, place)) continue;
+                if (share < 1f) result = place;
+                return;
+            }
+            result = from;
+        }
+
+        // First from just over the leader's height, so indoors we don't find the roof or the floor
+        // above. Beside the stairs, over an edge or up on something isn't a place for anyone.
+        static bool CanStandAt(Vector3 from, Vector3 place)
+        {
+            Vector3 way = place - from;
+            way.y = 0f;
+            float most = Mathf.Max(1.6f, way.magnitude * 0.7f);
+            RaycastHit hit;
+            place.y = from.y;
+            bool found = Physics.Raycast(place + Vector3.up * 1.6f, Vector3.down, out hit, 40f, Ground)
+                && Mathf.Abs(from.y - hit.point.y) <= most;
+            if (!found && !(Physics.Raycast(place + Vector3.up * (most + 1f), Vector3.down, out hit, 40f, Ground)
+                && Mathf.Abs(from.y - hit.point.y) <= most)) return false;
+            return !WaterLevel.IsInWater(hit.point + Vector3.up * 0.8f);
         }
 
         // The game tags what's under water in its network of paths, but hardly minds crossing it. In a
@@ -277,6 +490,13 @@ namespace SquadTacticsAI
         public static bool BeforeSwitch(Actor target)
         {
             return target != null;
+        }
+
+        // Your squad when everyone in it but you is gone: the game asks the first man what he's doing,
+        // and there is none.
+        public static bool BeforeSquadOrders(Squad squad)
+        {
+            return squad.aiMembers == null || ((ICollection)squad.aiMembers).Count > 0;
         }
 
         // Something is destroyed before it was ever switched on, so nobody can be listening yet.

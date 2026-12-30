@@ -58,13 +58,21 @@ static class Patcher
         First(Method(ai, "Halt", 1), "BeforeHalt", "this");
         First(Method("Lua.Wrapper.WAiActorController", "Goto", 2), "BeforeOrder", "1", "&2");
         First(Method(ai, "SwitchToEffectiveWeapon", 1), "BeforeSwitch", "1");
+        First(Method("Squad", "UpdateOrders", 0), "BeforeSquadOrders", "this");
 
         Last(Method(ai, "HideBehindCover", 0), "AfterHide", "this", "takingFireAction");
         Last(Method(ai, "GetWantsToCrouch", 0), "AfterCrouch", "this");
         Last(Method(ai, "GetWantsToProne", 0), "AfterProne", "this", "hasPath", "isInCqcZone", "targetDistance");
         Last(Method(ai, "CanLookAround", 0), "AfterLookAround", "this");
         Last(Method(ai, "UpdateSprintFlag", 0), "AfterSprint", "this", "isFleeing");
-        Last(Method(ai, "WantsToFire", 0), "AfterWantsToFire", "this");
+        Last(Method(ai, "WantsToFire", 0), "AfterWantsToFire", "this", "&allowInstantReloadAction");
+        Last(Method(ai, "GetSwingMagnitude", 0), "AfterSwing", "this");
+        Last(Method(ai, "GetTargetAcquiredPosition", 0), "AfterAimPlace", "this");
+        Last(Method("Squad", "GetFollowerPosition", 1), "AfterPlace", "this");
+        // It's there twice, for a soldier and for a place. The one for a place.
+        Last(game.GetType("Lua.Wrapper.WAiActorController").Methods.Single(m => m.Name == "IsInFOV"
+            && m.Parameters.Count == 2 && m.Parameters[1].ParameterType.Name == "Vector3"),
+            "AfterSeesPlace", "1", "2");
         Last(Method(ai, "GetAcquireTargetOffsetMultiplier", 0), "AfterFirstShots", "this");
         Last(Method(ai, "CanBeRammedBy", 1), "AfterRammed", "this", "1");
         Last(Method("Seat", "GetRaycastExitPosition", 0), "AfterExit", "this");
@@ -213,13 +221,13 @@ static class Patcher
     }
 
     // What to hand over: "this", the number of an argument (with & if ours may change it), or the
-    // name of one of its fields.
+    // name of one of its fields (again with & if ours may change it).
     static IEnumerable<Instruction> Load(MethodDefinition method, string[] what)
     {
         foreach (string item in what)
         {
             int number;
-            if (item[0] == '&')
+            if (item[0] == '&' && char.IsDigit(item[1]))
             {
                 yield return Instruction.Create(OpCodes.Ldarga, method.Parameters[int.Parse(item.Substring(1)) - 1]);
                 continue;
@@ -231,9 +239,10 @@ static class Patcher
             }
             yield return Instruction.Create(OpCodes.Ldarg, method.Body.ThisParameter);
             if (item == "this") continue;
-            FieldDefinition field = method.DeclaringType.Fields.SingleOrDefault(f => f.Name == item);
+            string name = item.TrimStart('&');
+            FieldDefinition field = method.DeclaringType.Fields.SingleOrDefault(f => f.Name == name);
             if (field == null) throw new Exception(method.Name + ": no field " + item);
-            yield return Instruction.Create(OpCodes.Ldfld, field);
+            yield return Instruction.Create(item[0] == '&' ? OpCodes.Ldflda : OpCodes.Ldfld, field);
         }
     }
 

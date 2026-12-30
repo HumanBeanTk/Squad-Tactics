@@ -2,7 +2,7 @@
 
 This is the optional AI upgrade for my Ravenfield mod, [Squad Tactics](https://steamcommunity.com/sharedfiles/filedetails/?id=3865706792). The mod itself is on the Workshop, this is only the extra part. You don't need it, the mod works fine without it.
 
-It's one file, `Assembly-CSharp.dll`. You swap it with the one in your game and the soldiers get less dumb. No BepInEx, no installer. It's version 0.1, so expect some jank.
+It's one file, `Assembly-CSharp.dll`. You swap it with the one in your game and the soldiers get less dumb. No BepInEx, no installer. It's version 0.2, so expect some jank.
 
 **Made with AI the entire time.** Claude wrote the code, I came up with the ideas and tested it.
 
@@ -29,8 +29,27 @@ Both teams get this, enemies too:
 - they don't crouch and stare at a wall any more
 - they go around deep water if they can
 - they don't get run over by their own team's vehicles
+- they aim better crouched or lying down, and a lot worse under heavy fire
+- they stop shooting at someone who's already dead
 
-With Squad Tactics on, your flankers also use the map's own cover and don't stop to shoot at everything on the way.
+With Squad Tactics on, your flankers also use the map's own cover and don't stop to shoot at everything on the way. They also listen to fire discipline, lie down when there's little cover, and keep shooting where they last saw someone.
+
+## Changelog
+
+**0.2**
+- No more shooting at dead bodies. The game itself did that.
+- Heavy fire messes up their aim a lot more.
+- Crouching and lying down makes them steadier.
+- Covering fire: burst after burst at the enemy, or where they last saw him. Needs the mod.
+- Fire discipline from the mod's wheel works for real: mixed, precise or full auto. Needs the mod.
+- They lie down when there's little cover. Needs the mod.
+- When a squad follows its leader, nobody gets sent into the water, off a bridge, to another floor or beside the stairs.
+- Fixed a game error when everyone in your squad but you is gone.
+
+If you have 0.1, just replace the file again. Use this one together with version 0.2 of the mod.
+
+**0.1**
+- First version.
 
 ## Good to know
 

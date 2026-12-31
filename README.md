@@ -67,7 +67,6 @@ If you have an older one, just replace the file again. Use this one together wit
 - **Game updated?** Steam may put the normal file back, or the game may break with this one in it. Verify the game files and check here for a new version. This one was made for the game as it was on December 30, 2026 (Steam build 27595107).
 - Don't use it together with other mods that replace `Assembly-CSharp.dll`, like PAIO+, HavenM or JERI.
 - Your antivirus might complain because it's a changed game file. My code is in the `source` folder if you want to see what it does.
-- PAIO+ by Panchuet gave me the idea. None of its code is in here.
 
 Something broken? [Open an issue](../../issues) or leave a comment on the Workshop page.
 

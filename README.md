@@ -2,7 +2,7 @@
 
 This is the optional AI upgrade for my Ravenfield mod, [Squad Tactics](https://steamcommunity.com/sharedfiles/filedetails/?id=3865706792). The mod itself is on the Workshop, this is only the extra part. You don't need it, the mod works fine without it.
 
-It's one file, `Assembly-CSharp.dll`. You swap it with the one in your game and the soldiers get less dumb. No BepInEx, no installer. It's version 0.2, so expect some jank.
+It's one file, `Assembly-CSharp.dll`. You swap it with the one in your game and the soldiers get less dumb. No BepInEx, no installer. It's version 0.3, so expect some jank.
 
 **Made with AI the entire time.** Claude wrote the code, I came up with the ideas and tested it.
 
@@ -31,10 +31,23 @@ Both teams get this, enemies too:
 - they don't get run over by their own team's vehicles
 - they aim better crouched or lying down, and a lot worse under heavy fire
 - they stop shooting at someone who's already dead
+- they run to cover when they're shot at, instead of strolling
 
 With Squad Tactics on, your flankers also use the map's own cover and don't stop to shoot at everything on the way. They also listen to fire discipline, lie down when there's little cover, and keep shooting where they last saw someone.
 
 ## Changelog
+
+**0.3**
+- They run to cover under fire. The game made them walk when an enemy was close.
+- Shooting on the move is less accurate, standing still pays off.
+- Flankers run instead of walk, unless an enemy is really close. Needs the mod.
+- The squad leader keeps running when his guys fall behind. Needs the mod.
+- Snipers don't get stuck on one spot any more. Needs the mod.
+- Your squad takes the stairs when they're close by. If not, they still jump off high edges like everyone else. Needs the mod.
+- Fixed a small error from the game when a leader without a squad gets where he's going.
+- Lighter: they don't check their view every single frame any more.
+
+If you have an older one, just replace the file again. Use this one together with version 0.3 of the mod.
 
 **0.2**
 - No more shooting at dead bodies. The game itself did that.
@@ -45,8 +58,6 @@ With Squad Tactics on, your flankers also use the map's own cover and don't stop
 - They lie down when there's little cover. Needs the mod.
 - When a squad follows its leader, nobody gets sent into the water, off a bridge, to another floor or beside the stairs.
 - Fixed a game error when everyone in your squad but you is gone.
-
-If you have 0.1, just replace the file again. Use this one together with version 0.2 of the mod.
 
 **0.1**
 - First version.

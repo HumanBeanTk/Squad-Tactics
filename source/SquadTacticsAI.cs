@@ -1,8 +1,9 @@
 // Squad Tactics Advanced AI: changes how the game's own AI soldiers fight. Infantry only, both teams.
 //
 // Patcher.cs moves this into a copy of the game's Assembly-CSharp.dll, one file, and calls it from
-// there. So it has to stay one class, without lambdas or try and catch. It needs no BepInEx, and works with or without the Squad Tactics mutator. Soldiers the mutator is moving right now, and
-// the ones following you, are left alone where it matters.
+// there. So it has to stay one class, without lambdas or try and catch. It needs no BepInEx, and
+// works with or without the Squad Tactics mutator. Soldiers the mutator is moving right now, and the
+// ones following you, are left alone where it matters.
 //
 // The list of things worth changing was inspired by PAIO+ by Panchuet. The code is our own.
 
@@ -15,7 +16,7 @@ namespace SquadTacticsAI
 {
     public static class Hooks
     {
-        public const string Version = "0.2";
+        public const string Version = "0.3";
 
         const float LieFrom = 120f;                 // metres; the patcher puts the same in the game
         const float CoverRange = 100f;              // they look for cover from an enemy this close, metres
@@ -23,6 +24,7 @@ namespace SquadTacticsAI
         const float Hide = 1.5f, HideHurt = 0.5f;   // heads down until this much is left of "taking fire"
         const float Hurt = 40f;                     // health below this counts as hurt
         const int WaterTag = 3, WaterCost = 150000; // the patcher checks the tag
+        const int DropTag = 12, DropCost = 120000;  // as much as 120 metres of walking; free in the game
         const float Stand = 1.58f, Crouched = 0.98f, Lying = 0.48f;      // how high their eyes are
 
         public static void Started()
@@ -48,12 +50,35 @@ namespace SquadTacticsAI
                 man.actor.Position() + Vector3.up * height, man.target.CenterPosition());
         }
 
+        // The game asks how he wants to stand in every frame, for every soldier on the map. Looking that
+        // often costs a lot and tells nothing new, so the answer counts for a moment.
+        const float Fresh = 0.2f;
+        static readonly float[] askedAt = new float[Most * 3];
+        static readonly Actor[] askedFor = new Actor[Most * 3];
+        static readonly bool[] answer = new bool[Most * 3];
+
+        static bool SeesNow(AiActorController man, float height)
+        {
+            int index = Index(man);
+            if (index < 0) return Sees(man, height);
+            index = index * 3 + (height > 1.2f ? 0 : height > 0.7f ? 1 : 2);
+            float passed = Time.time - askedAt[index];
+            if (passed > Fresh || passed < 0f || askedFor[index] != man.target)
+            {
+                askedAt[index] = Time.time;
+                askedFor[index] = man.target;
+                answer[index] = Sees(man, height);
+            }
+            return answer[index];
+        }
+
         // ---------- Together with the mutator ----------
 
         // The mutator marks the men of a flanking group, in a value only pilots use. The game sets
         // that anew whenever someone sits down. It's this, minus the direction of the enemy in degrees.
         const float Mark = -8000f;
         const float KeepGoing = 25f;                // they only stop to shoot at enemies this close
+        const float KeepWalking = 50f;              // the same for everyone else the mutator is moving
         const float Unnoticed = 40f;                // and hold their fire beyond this, if nobody shoots
         const float Snap = 6f;                      // the map's own cover this close to their spot is better
         const float Taken = 2f, TakenFor = 6f;      // not one that somebody else has just been given
@@ -107,7 +132,8 @@ namespace SquadTacticsAI
         // while that same value is this, minus what it's about. It's repeated all the time and wears
         // off by itself, so nobody is left with an order nobody remembers.
         const float Message = -9000f;
-        const int Hello = 1, FireAt = 2, LieDown = 3, ShakenBy = 4, FireMode = 5, StopFire = 6;
+        const int Hello = 1, FireAt = 2, LieDown = 3, ShakenBy = 4, FireMode = 5, StopFire = 6,
+            NoJumping = 7;
         const int Precise = 1, FullAuto = 2;        // 0 is mixed
         const float Lasts = 1.6f;                   // seconds; the mutator repeats it every half second
         const int Most = 1024;
@@ -115,6 +141,8 @@ namespace SquadTacticsAI
         static readonly float[] aimUntil = new float[Most], lieUntil = new float[Most];
         static readonly float[] shaken = new float[Most], shakenUntil = new float[Most];
         static readonly float[] modeUntil = new float[Most], holdUntil = new float[Most];
+        const float LastsLong = 10f;                // the one about jumping comes every few seconds
+        static readonly float[] stairsUntil = new float[Most];
         static readonly int[] mode = new int[Most];
         static readonly float[] lookedAt = new float[Most];
         static readonly bool[] inSight = new bool[Most];
@@ -124,7 +152,7 @@ namespace SquadTacticsAI
         {
             if (man == null || man.targetFlightHeight > Message) return;
             int what = Mathf.RoundToInt(Message - man.targetFlightHeight), index = Index(man);
-            if (what < Hello || what > StopFire || index < 0) return;
+            if (what < Hello || what > NoJumping || index < 0) return;
             result = true;
             float until = Time.time + Lasts;
             if (what == FireAt)
@@ -134,6 +162,7 @@ namespace SquadTacticsAI
             }
             else if (what == StopFire) aimUntil[index] = 0f;     // the one he was shooting at is dead
             else if (what == LieDown) lieUntil[index] = until;
+            else if (what == NoJumping) stairsUntil[index] = Time.time + LastsLong;
             else if (what == ShakenBy)
             {
                 shaken[index] = Mathf.Clamp01(place.x);
@@ -213,7 +242,7 @@ namespace SquadTacticsAI
             if (!result || !Ours(man) || man.InCover()) return;
             if (HasBlade(man)) result = false;
             else if (man.target != null && man.HasSpottedTarget() && !man.IsMoving() && !man.IsTakingFire()
-                && !Sees(man, Crouched) && Sees(man, Stand)) result = false;
+                && !SeesNow(man, Crouched) && SeesNow(man, Stand)) result = false;
         }
 
         // Lying down is for long range in the open. Not for cover, and not on the way there.
@@ -236,7 +265,7 @@ namespace SquadTacticsAI
             if (cover || hasPath || inTown || distance < LieFrom || weapon == null || !weapon.allowProne
                 || weapon.IsMeleeWeapon() || man.target == null || !man.HasSpottedTarget()
                 || !man.IsTakingFire()) return;
-            result = Sees(man, Lying);
+            result = SeesNow(man, Lying);
         }
 
         // Lying down he keeps his eyes to the front, instead of turning on the spot.
@@ -249,18 +278,44 @@ namespace SquadTacticsAI
         // ---------- Moving and shooting ----------
 
         // Someone who can't shoot anyway doesn't stop for it.
+        // With a sniper rifle the game tells them to stop again every frame, for as long as they see
+        // someone far off. A man the mutator sends somewhere would never get there. So this asks whether
+        // he has somewhere to go, not whether he's moving: once stopped, he isn't.
         public static bool BeforeHalt(AiActorController man)
         {
             if (man.actor == null || man.actor.IsSeated() || man.actor.activeWeapon == null) return true;
-            if (GoingRound(man) && man.IsMoving() && IsBeyond(man, KeepGoing)) return false;
+            if (man.HasPath() && IsBeyond(man, GoingRound(man) ? KeepGoing : KeepWalking)
+                && man.isDefaultMovementOverridden) return false;
             return !man.actor.activeWeapon.reloading && !man.actor.activeWeapon.isOverheating;
         }
 
-        public static void AfterSprint(AiActorController man, bool fleeing, ref bool result)
+        // The game lets nobody run who sees an enemy within 50 metres. So men going round walked right
+        // where they should run, and everyone strolled to cover under fire. Now those two run. It also
+        // makes a leader walk as soon as his men fall behind. The mutator sees to that itself, so a
+        // leader it is moving runs as well, unless they're sneaking.
+        public static void AfterSprint(AiActorController man, bool fleeing, bool atCorner, bool alert,
+            bool slowUntilAlert, ref bool result)
         {
+            if (!result && !atCorner && MayRun(man) && (GoingRound(man) ? IsBeyond(man, KeepGoing)
+                : Leads(man) ? (alert || !slowUntilAlert) && IsBeyond(man, KeepWalking)
+                : Ours(man) && man.IsMovingToCover() && man.IsTakingFire())) result = true;
             if (result && ShakenLevel(man) >= 0.3f && !fleeing) result = false;
             if (result && !fleeing && Ours(man) && !HasBlade(man) && !man.IsEnteringVehicle()
                 && man.actor.closestEnemyDistance < Personal) result = false;
+        }
+
+        static bool Leads(AiActorController man)
+        {
+            return man.isDefaultMovementOverridden && man.squad != null && man.squad.Leader() == man
+                && !man.IsStrafingTarget();
+        }
+
+        // The game's own reasons not to run, other than that enemy.
+        static bool MayRun(AiActorController man)
+        {
+            return man.actor != null && !man.actor.IsSeated() && man.HasPath() && man.modifier.canSprint
+                && !man.IsDeployingSmoke() && !man.IsHalted()
+                && !man.IsMeleeCharging() && !man.actor.IsSwimming();
         }
 
         // Whether he can see his living target right now. Looks again a few times a second.
@@ -302,7 +357,7 @@ namespace SquadTacticsAI
                 if (index < 0 || man.actor.IsSeated() || man.IsSprinting()) return;
                 if (ModeOf(index) == FullAuto && holdUntil[index] > Time.time
                     && holdUntil[index] < Time.time + 1f && IsGun(man, true) && man.target != null
-                    && !man.target.dead && man.HasSpottedTarget() && Sees(man, EyesOf(man)))
+                    && SeesTarget(man, index))
                     result = true;                  // he keeps the trigger down a bit longer
                 else if (Now(aimUntil, index) && CoversPlace(man, index))
                 {
@@ -364,6 +419,7 @@ namespace SquadTacticsAI
                 if (man.actor.stance == Actor.Stance.Crouch) result *= 0.7f;
                 else if (man.actor.stance == Actor.Stance.Prone) result *= 0.85f;
             }
+            else result *= 1.2f;                    // on the move: standing still to shoot pays off
             int how = ModeOf(Index(man));
             if (how == Precise) result *= 0.7f;
             else if (how == FullAuto) result *= 1.2f;
@@ -413,6 +469,19 @@ namespace SquadTacticsAI
             if (man.actor == null || man.actor.IsSeated() || seeker == null || seeker.tagPenalties == null
                 || seeker.tagPenalties.Length <= WaterTag) return;
             seeker.tagPenalties[WaterTag] = WaterCost;
+            int index = Index(man);
+            bool stairs = index >= 0 && stairsUntil[index] > Time.time
+                && stairsUntil[index] <= Time.time + LastsLong;
+            seeker.tagPenalties[DropTag] = stairs ? DropCost : 0;
+        }
+
+        // Some maps have places where the game lets soldiers jump down, 60 metres on Glacier. For the
+        // game that's the short way. This marks them, so the men who were told so take the stairs, a
+        // ramp or the way round when that's not much further. Or else they jump, like everyone.
+        public static void BeforeLink(PathfindingLink link)
+        {
+            if (link == null || link is Ladder || !link.oneWay || link.startNode == null || link.end == null) return;
+            if (link.StartPosition().y - link.EndPosition().y > 2.5f) link.startNode.Tag = DropTag;
         }
 
         // ---------- Around vehicles ----------
@@ -497,6 +566,12 @@ namespace SquadTacticsAI
         public static bool BeforeSquadOrders(Squad squad)
         {
             return squad.aiMembers == null || ((ICollection)squad.aiMembers).Count > 0;
+        }
+
+        // A leader gets where he's going just after he left his squad: there's nobody to tell.
+        public static void LeaderArrived(Squad squad)
+        {
+            if (squad != null) squad.OnLeaderPathDone();
         }
 
         // Something is destroyed before it was ever switched on, so nobody can be listening yet.

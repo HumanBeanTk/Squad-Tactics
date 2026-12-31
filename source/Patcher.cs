@@ -31,6 +31,9 @@ static class Patcher
             // Only methods: making a field public changes how Unity reads the game's data.
             Method("AiActorController", "Halt", 1).IsPublic = true;
             Method("AiActorController", "IsReloading", 0).IsPublic = true;
+            Method("AiActorController", "IsHalted", 0).IsPublic = true;
+            Method("AiActorController", "IsMeleeCharging", 0).IsPublic = true;
+            Method("AiActorController", "IsStrafingTarget", 0).IsPublic = true;
             if (args[0] == "patch")
             {
                 CopyIn(ModuleDefinition.ReadModule(args[4], new ReaderParameters { AssemblyResolver = resolver }));
@@ -55,6 +58,7 @@ static class Patcher
 
         First(Method("GameManager", "Start", 0), "Started");
         First(Method(ai, "Goto", 2, "AiActorController/GotoRequest"), "BeforeGoto", "this", "seeker");
+        First(Method("Pathfinding.PathfindingLink", "Apply", 1), "BeforeLink", "this");
         First(Method(ai, "Halt", 1), "BeforeHalt", "this");
         First(Method("Lua.Wrapper.WAiActorController", "Goto", 2), "BeforeOrder", "1", "&2");
         First(Method(ai, "SwitchToEffectiveWeapon", 1), "BeforeSwitch", "1");
@@ -64,7 +68,8 @@ static class Patcher
         Last(Method(ai, "GetWantsToCrouch", 0), "AfterCrouch", "this");
         Last(Method(ai, "GetWantsToProne", 0), "AfterProne", "this", "hasPath", "isInCqcZone", "targetDistance");
         Last(Method(ai, "CanLookAround", 0), "AfterLookAround", "this");
-        Last(Method(ai, "UpdateSprintFlag", 0), "AfterSprint", "this", "isFleeing");
+        Last(Method(ai, "UpdateSprintFlag", 0), "AfterSprint", "this", "isFleeing", "isTraversingCorner",
+            "isAlert", "forceUnalertMovementSpeed");
         Last(Method(ai, "WantsToFire", 0), "AfterWantsToFire", "this", "&allowInstantReloadAction");
         Last(Method(ai, "GetSwingMagnitude", 0), "AfterSwing", "this");
         Last(Method(ai, "GetTargetAcquiredPosition", 0), "AfterAimPlace", "this");
@@ -86,6 +91,7 @@ static class Patcher
 
         CoverAnywhere();
         SafeDeath();
+        SafeArrival();
     }
 
     // ---------- Moving our code into the game's DLL ----------
@@ -316,6 +322,16 @@ static class Patcher
         il.InsertBefore(found[0], Instruction.Create(OpCodes.Dup));
         il.InsertAfter(found[0], Instruction.Create(OpCodes.Call, Hook("MayTakeCover")));
         method.Body.OptimizeMacros();
+    }
+
+    static void SafeArrival()
+    {
+        MethodDefinition method = Method("AiActorController", "PathDone", 0);
+        var found = method.Body.Instructions.Where(i => i.OpCode == OpCodes.Callvirt
+            && ((MethodReference)i.Operand).Name == "OnLeaderPathDone").ToList();
+        if (found.Count != 1) throw new Exception("leaders arrive differently now");
+        found[0].OpCode = OpCodes.Call;
+        found[0].Operand = Hook("LeaderArrived");
     }
 
     static void SafeDeath()
